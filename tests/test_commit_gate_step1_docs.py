@@ -44,6 +44,8 @@ ABOLISH_MARKS: Tuple[str, ...] = (
     "退回启发式由第二步废除",
 )
 NOW_EXCLUSIVE = "现在改走填槽互斥"
+# 废除说明必须紧跟旧句，不能只出现在同一大段的别处。
+RETIRED_WINDOW = 30
 
 # 旧句扫描与九句排他的范围。对照清单另测，不把引用旧句当成现行规范。
 SCAN_FILES: Tuple[str, ...] = (
@@ -174,19 +176,21 @@ class TestCommitGateStep1Docs(unittest.TestCase):
                 self.assertNotIn(sentence, flat, rel)
 
     def test_retired_sentences_are_not_current_rules(self) -> None:
-        """旧句若留下，同一段必须写明由第二步废除，并且现在改走填槽互斥。"""
+        """旧句每次出现，紧随其后都必须写明由第二步废除，并且现在改走填槽互斥。"""
         print("\n[废除句] 旧规范不能再当现行规则")
         for rel in SCAN_FILES:
-            text = read_rel(rel)
-            for paragraph in paragraphs(text):
-                for phrase in RETIRED:
-                    if phrase not in paragraph:
-                        continue
+            flat = collapse_ws(read_rel(rel))
+            for phrase in RETIRED:
+                start = flat.find(phrase)
+                while start != -1:
+                    end = start + len(phrase)
+                    window = flat[end:end + RETIRED_WINDOW]
                     print(" retired in", rel, ":", phrase)
-                    print(" paragraph:", paragraph[:240])
-                    marked = any(mark in paragraph for mark in ABOLISH_MARKS)
+                    print(" following:", window)
+                    marked = any(mark in window for mark in ABOLISH_MARKS)
                     self.assertTrue(marked, rel + " keeps a current rule: " + phrase)
-                    self.assertIn(NOW_EXCLUSIVE, paragraph, rel)
+                    self.assertIn(NOW_EXCLUSIVE, window, rel)
+                    start = flat.find(phrase, end)
 
     def test_classification_rules_stay_before_section_21(self) -> None:
         """H′ 三条分类规则留在 §2.1 之前，不被填槽互斥替换。"""
